@@ -106,9 +106,12 @@ services:
       - tax-signatures:/var/www/html/Images/TaxSignatures
     healthcheck:
       # The image ships curl but no wget, and defines no HEALTHCHECK of its own.
-      # `GET /` answers 302 (to the login page); curl without -L treats a
-      # 302 as success.
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      # Healthy means Include/Config.php is readable, the database answers and its
+      # schema matches this image (200), or the database is still empty and the first
+      # page request will install it (200). Anything else answers 503, which curl -f
+      # reports as a failure. The route only reads: it never starts a session or an
+      # upgrade.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/api/public/health"]
       interval: 15s
       timeout: 5s
       start_period: 30s
