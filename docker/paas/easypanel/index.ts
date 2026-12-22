@@ -9,7 +9,7 @@ export function generate(input: Input): Output {
       data: {
         serviceName: input.appServiceName,
         source: { type: "image", image: "churchcrm/crm:latest-php8-apache" },
-        env: "CHURCHCRM_PERSISTENT_DATA=1",
+        env: ["CHURCHCRM_PERSISTENT_DATA=1", `CHURCHCRM_ADMIN_PASSWORD=${randomPassword()}`].join("\n"),
         domains: [{ host: "$(EASYPANEL_DOMAIN)", port: 8080 }],
         mounts: [{ type: "volume", name: "data", mountPath: "/var/lib/churchcrm" }],
       },

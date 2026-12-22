@@ -12,6 +12,8 @@ services:
         value: '8080'
       - key: CHURCHCRM_PERSISTENT_DATA
         value: '1'
+      - key: CHURCHCRM_ADMIN_PASSWORD
+        generateValue: true
     disk:
       name: churchcrm-data
       mountPath: /var/lib/churchcrm

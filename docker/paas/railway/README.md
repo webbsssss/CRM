@@ -22,13 +22,14 @@ MARIADB_ROOT_PASSWORD=${{secret(32)}}
 
 Use Railway's template secret generator for both passwords. Keep the database
 on the private network with no public TCP proxy. On `churchcrm`, set
-`CHURCHCRM_PERSISTENT_DATA=1` and `RAILWAY_RUN_UID=0` (Railway volumes are
-root-owned). Generate a public HTTPS domain targeting port **8080**. Keep one
+`CHURCHCRM_PERSISTENT_DATA=1`, `RAILWAY_RUN_UID=0` (Railway volumes are
+root-owned) and `CHURCHCRM_ADMIN_PASSWORD=${{secret(32)}}`. Generate a public HTTPS domain targeting port **8080**. Keep one
 replica per service and disable app sleeping for a church's production install.
 
 In `/setup/`, enter the database service's private hostname, port `3306`,
 database/user `churchcrm`, and its generated `MARIADB_PASSWORD`. Leave the
-install path empty and use the public HTTPS application URL.
+install path empty and use the public HTTPS application URL. Then sign in as
+`Admin` with the `churchcrm` service's `CHURCHCRM_ADMIN_PASSWORD`.
 
 Complete the verification in [the PaaS guide](../README.md) on Railway before
 publishing the template. Then record its real template ID in that guide and

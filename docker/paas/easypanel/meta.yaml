@@ -6,6 +6,8 @@ instructions: |-
   database churchcrm and user churchcrm. Copy MARIADB_PASSWORD from the
   database service environment. Leave the install path empty.
   Wait for MariaDB to initialize if the wizard cannot connect immediately.
+  After setup, sign in as Admin with CHURCHCRM_ADMIN_PASSWORD from the app
+  service environment.
 links:
   - label: Website
     url: https://churchcrm.io

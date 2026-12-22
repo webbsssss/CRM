@@ -15,6 +15,7 @@ services:
     image: churchcrm/crm:latest-php8-apache
     environment:
       CHURCHCRM_PERSISTENT_DATA: '1'
+      CHURCHCRM_ADMIN_PASSWORD: $$cap_admin_password
     volumes:
       - $$cap_appname-data:/var/lib/churchcrm
     caproverExtra:
@@ -28,10 +29,14 @@ caproverOneClickApp:
     - id: $$cap_root_password
       label: Database root password
       defaultValue: $$cap_gen_random_hex(32)
+    - id: $$cap_admin_password
+      label: ChurchCRM Admin password
+      description: The password of the Admin account. Keep it; you sign in with it after setup.
+      defaultValue: $$cap_gen_random_hex(32)
   instructions:
     start: |-
       ChurchCRM manages your church's people, groups and giving.
-      Keep the database password for the setup wizard.
+      Keep the database password for the setup wizard, and the Admin password for your first sign-in.
     end: |-
       Enable HTTPS and Force HTTPS in the app's HTTP settings before setup.
       Open https://$$cap_appname.$$cap_root_domain/setup/.
@@ -40,6 +45,7 @@ caproverOneClickApp:
       Database and user: churchcrm
       Use the database password chosen above. Leave the install path empty.
       Wait for MariaDB to initialize if the wizard cannot connect immediately.
+      After setup, sign in as Admin with the Admin password chosen above.
   displayName: ChurchCRM
   isOfficial: true
   description: Manage your church's people, groups and giving.

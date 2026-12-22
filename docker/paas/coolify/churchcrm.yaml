@@ -11,6 +11,7 @@ services:
     environment:
       - SERVICE_URL_CHURCHCRM_8080
       - CHURCHCRM_PERSISTENT_DATA=1
+      - CHURCHCRM_ADMIN_PASSWORD=${SERVICE_PASSWORD_ADMIN}
     volumes:
       - churchcrm-data:/var/lib/churchcrm
     depends_on:

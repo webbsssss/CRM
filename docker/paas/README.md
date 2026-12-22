@@ -81,19 +81,22 @@ Enable HTTPS at the platform proxy, then open `/setup/` on the application domai
 Use port `3306`, database `churchcrm`, user `churchcrm`, and the generated
 **application database password**, rather than the root password:
 
-| Platform | Database host | Password location |
-| --- | --- | --- |
-| Coolify | `mariadb` | `SERVICE_PASSWORD_DATABASE` |
-| Dokploy | `mariadb` | `DB_PASSWORD` |
-| CapRover | `srv-captain--<app name>-db` | Database password chosen during installation |
-| Easypanel | `<project>_<database service name>` | Database service `MARIADB_PASSWORD` |
-| Railway | Database service's private hostname | Database service `MARIADB_PASSWORD` |
-| Render | Database service's internal hostname from its dashboard | Database service `MARIADB_PASSWORD` |
+| Platform | Database host | Database password | Admin password |
+| --- | --- | --- | --- |
+| Coolify | `mariadb` | `SERVICE_PASSWORD_DATABASE` | `SERVICE_PASSWORD_ADMIN` |
+| Dokploy | `mariadb` | `DB_PASSWORD` | `CHURCHCRM_ADMIN_PASSWORD` |
+| CapRover | `srv-captain--<app name>-db` | Database password chosen during installation | Admin password chosen during installation |
+| Easypanel | `<project>_<database service name>` | Database service `MARIADB_PASSWORD` | App service `CHURCHCRM_ADMIN_PASSWORD` |
+| Railway | Database service's private hostname | Database service `MARIADB_PASSWORD` | App service `CHURCHCRM_ADMIN_PASSWORD` |
+| Render | Database service's internal hostname from its dashboard | Database service `MARIADB_PASSWORD` | App service `CHURCHCRM_ADMIN_PASSWORD` |
 
 Use the public HTTPS URL and leave the install path empty. Allow MariaDB to finish
-initializing before checking the connection. Complete setup and change the
-initial administrator password immediately. Keep configuration backups private:
-`Config.php` contains the database password.
+initializing before checking the connection. Every template generates the Admin
+password and passes it as `CHURCHCRM_ADMIN_PASSWORD`, so the install never starts
+with the public default `changeme`. After setup, sign in as `Admin` with the value
+in the last column. The variable is read only when the database is installed;
+change the password later under **My Account** as usual. Keep configuration
+backups private: `Config.php` contains the database password.
 
 ## Verification required before catalog PRs or deploy buttons
 
