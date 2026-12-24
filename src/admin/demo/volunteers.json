@@ -167,7 +167,7 @@
     {
       "name": "Production",
       "description": "Makes Sunday worship audible in the room and accessible online.",
-      "coordinators": ["timothy.torres@demo.churchcrm.io"],
+      "coordinators": ["anthony.king57@demo.churchcrm.io"],
       "teams": [
         {
           "name": "Sound & Media",
@@ -189,7 +189,7 @@
                 "mark.thompson@demo.churchcrm.io",
                 "christopher.rodriguez@demo.churchcrm.io",
                 "andrew.baker@demo.churchcrm.io",
-                "christopher.lopez@demo.churchcrm.io"
+                "edward.parker@demo.churchcrm.io"
               ]
             }
           ],
@@ -211,7 +211,7 @@
               ],
               "history": {
                 "Sound Engineer": ["kenneth.harris@demo.churchcrm.io"],
-                "Slides & Livestream": ["christopher.lopez@demo.churchcrm.io"]
+                "Slides & Livestream": ["edward.parker@demo.churchcrm.io"]
               },
               "assignments": [
                 {
@@ -563,7 +563,7 @@
               "qualified": [
                 "ryan.nguyen@demo.churchcrm.io",
                 "sandra.rodriguez81@demo.churchcrm.io",
-                "rebecca.garcia@demo.churchcrm.io"
+                "donna.parker32@demo.churchcrm.io"
               ]
             }
           ],
@@ -599,7 +599,7 @@
                 {
                   "occurrence": 2,
                   "position": "Assistant Teacher",
-                  "email": "rebecca.garcia@demo.churchcrm.io",
+                  "email": "donna.parker32@demo.churchcrm.io",
                   "status": "accepted"
                 },
                 {

@@ -952,7 +952,8 @@ class DemoDataService
         $people = [];
         foreach ($random->shuffleArray(array_keys($this->personMap)) as $personId) {
             $person = $this->personMap[$personId];
-            if ($person->isActive() && !$person->isDeceased()) {
+            $family = $person->getFamily();
+            if ($person->isActive() && !$person->isDeceased() && ($family === null || $family->isActive())) {
                 $people[$personId] = [
                     'age' => $this->demoAgeOn($person, $today),
                     'schoolAge' => $this->demoAgeOn($person, $schoolYearStart),
@@ -1011,14 +1012,16 @@ class DemoDataService
         }
 
         // Include households with young children and people without a recorded birth date.
-        $fellowship = array_diff_key($this->personMap, $assigned);
+        // Only the eligible pool: no deceased or deactivated people, and no deactivated households.
+        $eligible = array_intersect_key($this->personMap, $people);
+        $fellowship = array_diff_key($eligible, $assigned);
         $familyIds = [];
         foreach ($fellowship as $person) {
             if ($person->getFamId() > 0) {
                 $familyIds[$person->getFamId()] = true;
             }
         }
-        foreach ($this->personMap as $id => $person) {
+        foreach ($eligible as $id => $person) {
             if (isset($familyIds[$person->getFamId()])) {
                 $fellowship[$id] = $person;
             }

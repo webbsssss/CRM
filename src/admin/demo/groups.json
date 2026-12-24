@@ -30,7 +30,7 @@
     "description": "Sunday School for grades 4 and 5.",
     "isSundaySchool": true,
     "rosters": {
-      "Teacher": { "age": [21, 85], "limit": 2, "preferred": ["P-00001"] },
+      "Teacher": { "age": [21, 85], "limit": 2, "preferred": ["P-00041"] },
       "Student": { "schoolAge": [9, 10] }
     }
   },
@@ -39,7 +39,7 @@
     "description": "Middle school Sunday School for grades 6 through 8.",
     "isSundaySchool": true,
     "rosters": {
-      "Teacher": { "age": [21, 85], "limit": 2, "preferred": ["P-00029"] },
+      "Teacher": { "age": [21, 85], "limit": 2, "preferred": ["P-00042"] },
       "Student": { "schoolAge": [11, 13] }
     }
   },
@@ -84,7 +84,7 @@
     "description": "Scouting troop for girls, led by adult volunteers.",
     "groupType": 2,
     "rosters": {
-      "Leader": { "age": [21, 70], "limit": 2, "preferred": ["P-00030"] },
+      "Leader": { "age": [21, 70], "limit": 2, "preferred": ["P-00048"] },
       "Member": { "age": [8, 17], "gender": 2, "limit": 16 }
     }
   },
@@ -113,7 +113,7 @@
       "Member": {
         "age": [16, 75],
         "limit": 18,
-        "preferred": ["P-00001", "P-00002"]
+        "preferred": ["P-00065", "P-00066"]
       }
     }
   },

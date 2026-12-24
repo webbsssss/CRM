@@ -345,9 +345,29 @@ describe('02 - Demo Data Import', () => {
             });
         });
 
-        it('gives every imported person a roster and keeps home groups small', () => {
+        it('gives every eligible person a roster and keeps home groups small', () => {
             expect(importedPeople).to.be.greaterThan(0);
             const memberIds = new Set();
+            // Deceased and deactivated people, and everyone in a deactivated household, get no roster (#12236).
+            let ineligible = 0;
+            cy.readFile('src/admin/demo/people.json').then(({ families, individuals = [] }) => {
+                const people = [
+                    ...families.flatMap((family) => family.members.map((member) => ({ ...member, household: family.active !== false }))),
+                    ...individuals.map((member) => ({ ...member, household: true })),
+                ];
+                ineligible = people.filter((person) => !person.household || person.active === false || person.dateDeceased).length;
+                expect(ineligible, 'ineligible demo people').to.be.greaterThan(0);
+            });
+            const inactiveFamilies = new Set();
+            cy.request('/people/family?familyActiveStatus=inactive').its('body').then((html) => {
+                Cypress.$(html).find('tbody a[href*="/people/family/"]').each((_, link) => {
+                    const id = link.getAttribute('href').match(/\/people\/family\/(\d+)$/)?.[1];
+                    if (id) {
+                        inactiveFamilies.add(Number(id));
+                    }
+                });
+                expect(inactiveFamilies.size, 'deactivated households').to.be.greaterThan(0);
+            });
             cy.request('/api/groups/').then(({ body }) => {
                 const groups = body.filter((group) => group.ministryId === null);
                 const homeGroups = groups.filter((group) => group.Name.startsWith('Home Group '));
@@ -359,7 +379,12 @@ describe('02 - Demo Data Import', () => {
                 groups.forEach((group) => {
                     expect(group.memberCount, group.Name).to.be.greaterThan(0);
                     cy.request(`/api/groups/${group.Id}/events`).then(({ body: members }) => {
-                        members.forEach((member) => memberIds.add(member.PersonId));
+                        members.forEach((member) => {
+                            memberIds.add(member.PersonId);
+                            const { FullName, DateDeceased, DateDeactivated, FamId } = member.Person;
+                            const eligible = !DateDeceased && !DateDeactivated && !inactiveFamilies.has(Number(FamId));
+                            expect(eligible, `${group.Name}: ${FullName} is eligible`).to.eq(true);
+                        });
                         if (homeGroups.includes(group)) {
                             expect(members.length, group.Name).to.be.within(8, 12);
                             const hosts = members.filter((member) => group.roles[member.RoleId - 1] === 'Leader');
@@ -369,7 +394,7 @@ describe('02 - Demo Data Import', () => {
                     });
                 });
             }).then(() => {
-                expect(memberIds.size, 'unique people on demo rosters').to.eq(importedPeople);
+                expect(memberIds.size, 'unique people on demo rosters').to.eq(importedPeople - ineligible);
             });
         });
 
