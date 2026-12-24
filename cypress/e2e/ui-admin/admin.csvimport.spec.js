@@ -318,6 +318,19 @@ describe(
             ).should(($sel) => expect($sel.val()).to.equal("fprop_2"));
         });
 
+        it("Verify CSV Import auto-maps the spaced Address 1 and Address 2 headers", () => {
+            // The demo import pack, like many member exports, heads its street
+            // columns "Address 1" and "Address 2". Accepting the suggested
+            // mapping must not import everyone without a street address (#12259).
+            visitPeopleImport();
+            cy.get("#csvFile").selectFile("src/admin/demo/import-pack/people.csv", { force: true });
+            cy.get("#csv-import-form").submit();
+            cy.get("#mapping-card").should("be.visible");
+
+            cy.get('#mapping-tbody select.mapping-select[data-header="Address 1"]').should("have.value", "Address1");
+            cy.get('#mapping-tbody select.mapping-select[data-header="Address 2"]').should("have.value", "Address2");
+        });
+
         it("Verify CSV Import rejects duplicate column headers with a 400", () => {
             // A user-assembled CSV with two identically named columns would
             // otherwise produce a raw 500 from League\Csv\SyntaxError. The
