@@ -139,7 +139,7 @@
       "goal": "4000.00",
       "fund": "Building Fund",
       "date_offset_days": 0,
-      "end_offset_days": 2,
+      "end_offset_days": 21,
       "entered_offset_days": -10,
       "paddles": [
         { "number": 7, "email": "nancy.hernandez@demo.churchcrm.io" },
