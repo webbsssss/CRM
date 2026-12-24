@@ -21,6 +21,8 @@ Each row in `events.csv` defines one event or a weekly series.
 | `inactive`, `external_url`           | Optional inactive flag and event URL.                                                                                                           |
 | `calendars`                          | Semicolon-separated fixture IDs from `calendars.csv`.                                                                                           |
 
+Either scope leaves out people who are deactivated or deceased, and people whose household is deactivated. People with no household can still be checked in.
+
 Each weekly series uses fixed seeds to keep a core of regulars and rotate other attendees. The importer saves a person-level check-in for each attendee. Upcoming events start with empty attendance.
 
 To explore the seeded history, open **People Reports → Attendance**, choose a date range covering the past 12 weeks, and select **Church Service**. To see one class, select **Sunday School** and the class's group. The report shows weekly headcounts and individual percentages for the chosen scope.

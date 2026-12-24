@@ -1434,6 +1434,20 @@ class DemoDataService
     /**
      * @param array<string, string> $data Demo event occurrence
      */
+    /**
+     * Only active, living people whose household is still active get seeded
+     * check-ins. People with no household stay eligible.
+     */
+    private function isDemoCheckInCandidate(Person $person): bool
+    {
+        if (!$person->isActive() || $person->isDeceased()) {
+            return false;
+        }
+        $family = $person->getFamily();
+
+        return $family === null || $family->isActive();
+    }
+
     private function seedEventAttendance(Event $event, array $data, int $batchId): void
     {
         $people = $this->personMap;
@@ -1451,7 +1465,7 @@ class DemoDataService
             $people = array_intersect_key($people, array_flip($memberIds));
         }
 
-        $personIds = array_keys(array_filter($people, static fn (Person $person): bool => $person->isActive() && !$person->isDeceased()));
+        $personIds = array_keys(array_filter($people, fn (Person $person): bool => $this->isDemoCheckInCandidate($person)));
         if ($personIds === []) {
             return;
         }
