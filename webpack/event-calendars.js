@@ -2,14 +2,12 @@
 // temporal-polyfill must come first: it sets globalThis.Temporal, which FC reads at module load.
 import "temporal-polyfill/global";
 import { Calendar } from "fullcalendar/all";
-import formaTheme from "fullcalendar/themes/forma";
 import "fullcalendar/skeleton.css";
-import "fullcalendar/themes/forma/theme.css";
-import "fullcalendar/themes/forma/palettes/blue.css";
 import { alertAction, confirmAction } from "./common/confirm-action";
 import { copyText } from "./common/copy-to-clipboard";
 import { applyFcLocale } from "./common/fc-locale";
 import { calendarPrintSettings, strictMonthOptions } from "./common/fc-strict-month";
+import { calendarView, resolveFcTheme } from "./common/fc-theme";
 import { escapeHtml } from "./utils/escape-html";
 
 // Source toggle handlers live outside initializeCalendar, so keep their print-state callbacks here.
@@ -626,9 +624,14 @@ function initializeCalendar() {
   const desktopHeaderToolbar = {
     start: "prev,next today",
     center: "title",
-    end: "dayGridMonth,timeGridWeek,timeGridDay,listMonth",
+    end: "dayGridMonth,timeGridWeek,timeGridDay,listMonth,printCalendar",
   };
-  const mobileFooterToolbar = { end: "dayGridMonth,timeGridWeek,timeGridDay,listMonth" };
+  const mobileFooterToolbar = { end: "dayGridMonth,timeGridWeek,timeGridDay,listMonth,printCalendar" };
+  const calendarSettings = window.CRM.calendarJSArgs;
+  const userSettings = calendarSettings.userCalendarSettings || {};
+  const isMobile = window.innerWidth < 768;
+  const initialView = userSettings.view || calendarView(calendarSettings);
+  const activeTheme = resolveFcTheme(calendarSettings.theme);
 
   // FullCalendar's "today" highlight is computed from `now`. Default `now` is
   // the actual current moment, but FC reads its date components in a way that
@@ -657,20 +660,67 @@ function initializeCalendar() {
   const grid = document.getElementById("calendar");
   const printSettings = calendarPrintSettings(grid, window.CRM.calendarJSArgs, true);
   calendarPrintSourceState = printSettings;
+  // Set by the Print button when it changes the view: printing waits until the
+  // target range's feeds finish loading instead of racing them on a timer.
+  let printAfterLoad = null;
+  const finishPrint = () => {
+    const restore = printAfterLoad;
+    if (!restore) return;
+    printAfterLoad = null;
+    if (printSettings.hasFailedSources()) {
+      restore();
+      window.CRM.notify(i18next.t("Some events could not be loaded. Reload the page before printing."), {
+        type: "danger",
+      });
+      return;
+    }
+    window.print();
+  };
   window.CRM.fullcalendar = new Calendar(grid, {
     ...printSettings.callbacks,
-    plugins: [formaTheme],
+    plugins: [activeTheme],
     ...strictMonthOptions(window.CRM.calendarJSArgs.strictMonth),
     locale: window.CRM.lang || "en",
     timeZone: window.CRM.calendarJSArgs.sTimeZone || "local",
     now: churchNow,
-    initialView: window.innerWidth < 768 ? "listMonth" : "dayGridMonth",
+    initialView,
+    buttons: {
+      printCalendar: {
+        text: i18next.t("Print"),
+        click: () => {
+          if (printAfterLoad) return;
+          const printView = userSettings.printView || calendarSettings.printView;
+          const printStyle = userSettings.printStyle || calendarSettings.printStyle;
+          const calendar = window.CRM.fullcalendar;
+          const originalView = calendar.view.type;
+          const targetView = printView === "current" ? originalView : printView;
+          const restore = () => {
+            document.body.classList.remove("crm-calendar-printing", "crm-calendar-print-compact");
+            window.removeEventListener("afterprint", restore);
+            if (calendar.view.type !== originalView) calendar.changeView(originalView);
+          };
+          document.body.classList.add("crm-calendar-printing");
+          if (printStyle === "compact") document.body.classList.add("crm-calendar-print-compact");
+          window.addEventListener("afterprint", restore, { once: true });
+          if (targetView !== originalView) calendar.changeView(targetView);
+          printAfterLoad = restore;
+          // When no fetch is in flight the current range is already loaded;
+          // print promptly. Otherwise the loading callback prints once the
+          // target range's feeds have all finished.
+          window.setTimeout(() => {
+            if (printAfterLoad && !window.CRM.isCalendarLoading) {
+              finishPrint();
+            }
+          }, 150);
+        },
+      },
+    },
     buttonClass: (button) => {
       if (button.isIconOnly) return "btn btn-sm btn-icon btn-ghost-secondary";
       if (button.buttonGroup) return `btn btn-sm ${button.isSelected ? "btn-primary" : "btn-ghost-secondary"}`;
       return "btn btn-sm btn-outline-secondary";
     },
-    headerToolbar: window.innerWidth < 768 ? mobileHeaderToolbar : desktopHeaderToolbar,
+    headerToolbar: isMobile ? mobileHeaderToolbar : desktopHeaderToolbar,
     footerToolbar: window.innerWidth < 768 ? mobileFooterToolbar : false,
     contentHeight: "auto",
     footerToolbarClass: "crm-fc-footer-toolbar",
@@ -681,6 +731,7 @@ function initializeCalendar() {
     eventResize: window.moveEventModal.handleEventResize,
     selectMirror: true,
     select: window.showNewEventForm,
+    eventClassNames: () => ["crm-calendar-print-event"],
     eventClick: (info) => {
       const eventData = info.event;
       const jsEvent = info.jsEvent;
@@ -722,6 +773,9 @@ function initializeCalendar() {
     loading: (isLoading) => {
       window.CRM.isCalendarLoading = isLoading;
       printSettings.callbacks.loading(isLoading);
+      if (!isLoading && printAfterLoad) {
+        finishPrint();
+      }
     },
   });
   printSettings.attach(window.CRM.fullcalendar);
@@ -771,14 +825,6 @@ function GetCalendarURL(calendarType, calendarID) {
  */
 function GetCalendarSourceId(calendarType, calendarID) {
   return `${calendarType}-${calendarID}`;
-}
-
-function calendarFeedRange(response) {
-  if (!response?.url) return undefined;
-  const url = new URL(response.url, window.location.href);
-  const start = Date.parse(url.searchParams.get("start") || "");
-  const end = Date.parse(url.searchParams.get("end") || "");
-  return Number.isFinite(start) && Number.isFinite(end) ? { start, end } : undefined;
 }
 
 /**
@@ -1005,6 +1051,27 @@ function clearAllEventSources() {
   }
 }
 
+/** Fetch one calendar feed, telling print readiness how this particular request ended. */
+async function fetchCalendarFeed(sourceId, feedUrl, { start, end, startStr, endStr, timeZone }) {
+  const tracked = calendarPrintSourceState?.sourceFetchStarted(sourceId, {
+    start: start.getTime(),
+    end: end.getTime(),
+  });
+  try {
+    const params = new URLSearchParams({ start: startStr, end: endStr });
+    if (timeZone !== "local") params.set("timeZone", timeZone);
+    // Chrome queues identical URLs behind each other; a refetch must not wait for a hung request.
+    const response = await fetch(`${feedUrl}?${params}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Calendar feed ${sourceId} failed with status ${response.status}`);
+    const events = await response.json();
+    tracked?.loaded();
+    return events;
+  } catch (error) {
+    tracked?.failed();
+    throw error;
+  }
+}
+
 /**
  * Add an event source with a deterministic ID (prevents duplicates).
  */
@@ -1012,12 +1079,10 @@ function addCalendarEventSource(calendarType, calendarID) {
   const sourceId = GetCalendarSourceId(calendarType, calendarID);
   const existing = window.CRM.fullcalendar.getEventSourceById(sourceId);
   if (!existing) {
+    const feedUrl = GetCalendarURL(calendarType, calendarID);
     window.CRM.fullcalendar.addEventSource({
       id: sourceId,
-      url: GetCalendarURL(calendarType, calendarID),
-      // A narrower success cannot clear a failure for the wider print range.
-      success: (_events, response) => calendarPrintSourceState?.sourceLoaded(sourceId, calendarFeedRange(response)),
-      failure: (error) => calendarPrintSourceState?.sourceFailed(sourceId, calendarFeedRange(error?.response)),
+      events: (range) => fetchCalendarFeed(sourceId, feedUrl, range),
     });
   }
 }

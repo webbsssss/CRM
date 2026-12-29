@@ -38,6 +38,26 @@ class CustomFieldUtils
     }
 
     /**
+     * Human-readable label for a stored custom-field Security Option key.
+     * The stored option name stays unchanged for permission checks.
+     */
+    public static function securityOptionLabel(string $optionName): string
+    {
+        return match ($optionName) {
+            'bAll' => gettext('All Users'),
+            'bAdmin' => gettext('Administrator'),
+            'bAddRecords' => gettext('Add Records'),
+            'bEditRecords' => gettext('Edit Records'),
+            'bDeleteRecords' => gettext('Delete Records'),
+            'bManageGroups' => gettext('Manage Groups and Roles'),
+            'bFinance' => gettext('Manage Donations and Finance'),
+            'bNotes' => gettext('Notes'),
+            'bAddEvent' => gettext('Manage Events'),
+            default => $optionName,
+        };
+    }
+
+    /**
      * Formats custom field data for display-only (read-only) output.
      * Migrated from displayCustomField() in Functions.php.
      *
@@ -329,7 +349,7 @@ class CustomFieldUtils
         switch ($type) {
             case 2:
                 $data = trim((string) $data);
-                if (strlen($data) > 0) {
+                if ($data !== '') {
                     $dateString = DateTimeUtils::parseAndValidate($data);
                     if ($dateString === false) {
                         $aErrors[$col_Name] = gettext('Not a valid date');
@@ -475,7 +495,7 @@ class CustomFieldUtils
             case 6:
             case 10:
             case 11:
-                return strlen($data) > 0 ? $data : null;
+                return $data !== '' ? $data : null;
 
             default:
                 return $data;

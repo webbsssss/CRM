@@ -244,13 +244,35 @@ Canadian receipt archive, custom Member Portal themes, community plugins, church
 logo and letterhead into one folder with checksums. `production/restore.sh FOLDER`
 checks that whole backup — checksums, archives, a trial load into a scratch
 database, the folders its settings name, and its version against the web image
-Compose will start — before it replaces anything. It then stops the web service,
-saves the live data, restores, and starts the web service, stopping it again
-unless it answers with the sign-in page. A restore that would discard a live
-receipt serial or cancellation is refused, with the affected entries listed in
-the safety backup. It adds receipts and never deletes one. An archived receipt
-PDF missing from the backup's register reopens its year until the register
-records it. One restore runs at a time.
+Compose will start — before it replaces anything. It then stops the web and
+scheduler services, saves the live data, restores, and starts the web service,
+stopping it again unless it answers with the sign-in page. The scheduler starts
+last, and only from the image the restore checked. A destination database with no
+ChurchCRM schema — a new volume, or a database that was dropped — is saved as
+it is, without reading settings, and the restore continues. `backup.sh` by
+itself still stops when it cannot read the schema. A restore that would
+discard a live receipt serial or cancellation is refused, with the affected
+entries listed in the safety backup. It adds receipts and never deletes one.
+An archived receipt PDF missing from the backup's register reopens its year
+until the register records it. One restore runs at a time.
+
+**Custom Member Portal themes (Docker).** Put each theme folder at
+`/var/lib/churchcrm/themes/<name>` on the `churchcrm-data` volume. For a theme
+folder named `church`:
+
+```sh
+tar -cf - church | docker compose exec -T web sh -c \
+  'mkdir -p /var/lib/churchcrm/themes && tar -xf - -C /var/lib/churchcrm/themes'
+docker compose restart web
+```
+
+Use this instead of `docker compose cp`, which leaves files the web user does
+not own and `restore.sh` cannot replace. The web container links the folder into
+`Include/themes` on every start, and `backup.sh` archives it. A theme copied
+straight into `Include/themes` lives only in that container, so `backup.sh` stops
+and names it. Move it onto the volume first (check that no theme there already
+has the same name, and that it is not called `default`), restart web, and run the
+backup again. The backup also stops when the selected Member Portal theme is not on the volume.
 
 [`DOCKER_RELEASE.md`](DOCKER_RELEASE.md) covers the release engineering side:
 how the workflow builds and publishes, and the one-time DockerHub credentials.

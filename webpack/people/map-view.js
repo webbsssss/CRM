@@ -9,6 +9,7 @@
 
 import { confirmAction } from "../common/confirm-action";
 import L from "../leaflet-global";
+import { addTileLayer } from "../map-tiles";
 
 // Resolve i18next lazily on every call — this module can load before the
 // global i18next is ready, so capturing t at module load would freeze it to a
@@ -62,6 +63,16 @@ if (geocodeAllBtn) {
     panel.appendChild(text);
 
     resultsContainer.appendChild(panel);
+  };
+
+  const renderSuggestionsLink = (total) => {
+    if (!resultsContainer || !total) return;
+    const link = document.createElement("a");
+    link.id = "geocodeAllSuggestions";
+    link.className = "alert alert-info d-block mt-2 mb-0";
+    link.href = `${window.CRM.root}/people/address-suggestions`;
+    link.textContent = t("Address suggestions to review: {{total}}", { total });
+    resultsContainer.appendChild(link);
   };
 
   const clearResultsPanel = () => {
@@ -247,6 +258,7 @@ if (geocodeAllBtn) {
         acc.geocoded += data.geocoded;
         acc.failed += data.failed;
         acc.remaining = data.remaining;
+        acc.addressSuggestions = data.addressSuggestions;
         if (Array.isArray(data.failures)) acc.failures.push(...data.failures);
         acc.failuresTruncated = acc.failuresTruncated || data.failuresTruncated;
 
@@ -326,6 +338,7 @@ if (geocodeAllBtn) {
 
             // --- Failure detail panel (every batch's failures, not just the last) ---
             renderFailurePanel(acc);
+            renderSuggestionsLink(acc.addressSuggestions);
           })
           .catch((err) => {
             geocodeAllBtn.disabled = false;
@@ -410,11 +423,7 @@ if (cfg && document.getElementById("map")) {
     }
   });
 
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  addTileLayer(map);
 
   // Church marker using the existing church icon
   const churchIcon = L.icon({

@@ -142,7 +142,12 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
 </div>
 <?php } ?>
 
-<?php $currentUser = AuthenticationManager::getCurrentUser(); ?>
+<?php
+if (!empty($addressSuggestion)) {
+    require __DIR__ . '/partials/address-suggestion-banner.php';
+}
+$currentUser = AuthenticationManager::getCurrentUser();
+?>
 <div class="d-flex justify-content-between align-items-center mb-3 d-print-none">
     <a href="<?= SystemURLs::getRootPath()?>/people/family" class="btn btn-outline-secondary btn-sm">
         <i class="fa-solid fa-arrow-left me-1"></i><?= gettext('Back to Families'); ?>
@@ -253,7 +258,7 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
             <button class="btn btn-ghost-success AddToCart" id="AddFamilyToCart" data-cart-id="<?= $family->getId() ?>" data-cart-type="family">
                 <i class="fa-solid fa-cart-plus me-1"></i><span class="cartActionDescription"><?= gettext('Cart') ?></span>
             </button>
-            <?php if (AuthenticationManager::getCurrentUser()->isNotesEnabled()) { ?>
+            <?php if (AuthenticationManager::getCurrentUser()->canWriteNotes()) { ?>
             <button type="button" class="btn btn-ghost-info" data-open-note-family="<?= (int) $family->getId() ?>">
                 <i class="fa-solid fa-note-sticky me-1"></i><?= gettext('Add Note') ?>
             </button>
@@ -373,6 +378,9 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
         <?php }
 
         // Helper: "can sign in to the Member Portal" line under a member's email
+        /**
+         * @param array<int, mixed> $portalStatuses
+         */
         function renderPortalSignInStatus($person, array $portalStatuses): void {
             $status = $portalStatuses[(int) $person->getId()] ?? null;
             if ($status === null) { return; } ?>
@@ -444,7 +452,7 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
 
         // Helper: standard member table (Key People / Other)
         function renderMemberTable(array $members, string $label, string $icon, string $color, bool $canSendEmail = false, array $portalStatuses = []): void {
-            if (empty($members)) { return; } ?>
+            if ($members === []) { return; } ?>
             <div class="mb-1">
                 <?php renderSectionHeader($label, $icon, $color, count($members)); ?>
                 <div class="table-clip-x">
@@ -485,7 +493,7 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
 
         // Helper: children table (no Role column, adds Sunday School column if enabled)
         function renderChildrenTable(array $members, string $label, string $icon, string $color, bool $canSendEmail = false, array $portalStatuses = []): void {
-            if (empty($members)) { return; }
+            if ($members === []) { return; }
 
             $ssEnabled = SystemConfig::getBooleanValue('bEnabledSundaySchool');
 
@@ -494,7 +502,7 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
             if ($ssEnabled) {
                 try {
                     $childIds = array_map(fn($p) => $p->getId(), $members);
-                    if (!empty($childIds)) {
+                    if ($childIds !== []) {
                         $groups = GroupQuery::create()
                             ->filterByType(4) // Sunday School type
                             ->usePerson2group2roleP2g2rQuery()
@@ -510,7 +518,7 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
                             }
                         }
                     }
-                } catch (\Throwable $e) {
+                } catch (\Throwable) {
                     // Query failed — show column but with no data
                     $ssGroups = [];
                 }
@@ -848,6 +856,8 @@ $taxEmailError = filter_input(INPUT_GET, 'TaxEmailError', FILTER_DEFAULT);
                 <?php } ?>
             </div>
         </div>
+
+        <?php $importantDatesOwner = 'family'; $importantDatesOwnerId = (int) $family->getId(); include __DIR__ . '/partials/important-dates-card.php'; ?>
 
         <!-- Tabbed Content -->
         <?php $noteCount = count(array_filter($familyTimeline, static fn (array $item): bool => ($item['category'] ?? 'notes') === 'notes')); ?>

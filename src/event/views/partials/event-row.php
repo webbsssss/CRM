@@ -17,6 +17,9 @@ $_eventRowId = (int) $event['id'];
 ?>
 <tr>
   <td>
+    <?php if ($canEditEvents): ?>
+      <input type="checkbox" class="form-check-input me-2 event-select" value="<?= $_eventRowId ?>" aria-label="<?= InputUtils::escapeAttribute(sprintf(gettext('Select %s'), $event['title'])) ?>">
+    <?php endif; ?>
     <a href="<?= $sRootPath ?>/event/view/<?= $_eventRowId ?>" class="fw-medium text-reset text-decoration-none">
       <?= InputUtils::escapeHTML($event['title']) ?>
     </a>
@@ -53,7 +56,7 @@ $_eventRowId = (int) $event['id'];
               $countParts[] = '<span class="text-body-secondary small">' . InputUtils::escapeHTML($count['name']) . '</span> ' . $count['count'];
           }
       }
-      echo !empty($countParts) ? implode('<br>', $countParts) : '<span class="text-body-secondary">—</span>';
+      echo $countParts !== [] ? implode('<br>', $countParts) : '<span class="text-body-secondary">—</span>';
       ?>
     <?php endif; ?>
   </td>

@@ -3,8 +3,10 @@
 namespace ChurchCRM\Service;
 
 use ChurchCRM\Authentication\AuthenticationManager;
+use ChurchCRM\Authentication\SignInThrottle;
 use ChurchCRM\model\ChurchCRM\Calendar;
 use ChurchCRM\model\ChurchCRM\CalendarQuery;
+use ChurchCRM\model\ChurchCRM\ConfigQuery;
 use ChurchCRM\model\ChurchCRM\DonatedItem;
 use ChurchCRM\model\ChurchCRM\DonationFund;
 use ChurchCRM\model\ChurchCRM\DonationFundQuery;
@@ -19,6 +21,8 @@ use ChurchCRM\model\ChurchCRM\PersonQuery;
 use ChurchCRM\model\ChurchCRM\FundRaiser;
 use ChurchCRM\model\ChurchCRM\FundRaiserQuery;
 use ChurchCRM\model\ChurchCRM\Group;
+use ChurchCRM\Exceptions\ImportantDateRefusedException;
+use ChurchCRM\model\ChurchCRM\ImportantDateTypeQuery;
 use ChurchCRM\model\ChurchCRM\GroupQuery;
 use ChurchCRM\model\ChurchCRM\ListOption;
 use ChurchCRM\model\ChurchCRM\ListOptionQuery;
@@ -29,6 +33,7 @@ use ChurchCRM\model\ChurchCRM\Person;
 use ChurchCRM\model\ChurchCRM\Person2group2roleP2g2r;
 use ChurchCRM\model\ChurchCRM\Person2group2roleP2g2rQuery;
 use ChurchCRM\model\ChurchCRM\User;
+use ChurchCRM\model\ChurchCRM\UserQuery;
 use ChurchCRM\model\ChurchCRM\VolunteerAssignment;
 use ChurchCRM\model\ChurchCRM\VolunteerAssignmentQuery;
 use ChurchCRM\model\ChurchCRM\VolunteerMinistry;
@@ -77,20 +82,25 @@ use Random\Randomizer;
 
 class DemoDataService
 {
-    private const DATA_PATH = __DIR__ . '/../../admin/demo';
+    private const string DATA_PATH = __DIR__ . '/../../admin/demo';
 
-    private const GROUP_ROSTER_SEED = 12121;
+    private const string IMPORTANT_DATES_STATE = 'sDemoImportantDatesState';
 
-    private const PORTRAIT_REFERENCE_YEAR = 2026;
-    private const OPERATING_FUND_ID = 1;
+    private const int GROUP_ROSTER_SEED = 12121;
 
-    private const DEMO_TOGGLES = ['bEnabledSundaySchool', 'bEnabledFinance', 'bEnabledEvents', 'bEnabledFundraiser', 'bPortalShowVolunteer'];
+    private const int PORTRAIT_REFERENCE_YEAR = 2026;
+    private const int OPERATING_FUND_ID = 1;
 
-    private const DEMO_NOTIFICATION_REASON = 'demo data import';
+    private const array DEMO_TOGGLES = ['bEnabledSundaySchool', 'bEnabledFinance', 'bEnabledEvents', 'bEnabledFundraiser', 'bPortalShowVolunteer'];
 
-    private const EVENT_SEASON_WEEKS = 12;
+    private const string DEMO_NOTIFICATION_REASON = 'demo data import';
 
-    private const DIRECTORY_CLASSIFICATION = 'Demo Directory Member';
+    private const int EVENT_SEASON_WEEKS = 12;
+
+    private const string DIRECTORY_CLASSIFICATION = 'Demo Directory Member';
+
+    /** A demo account shown as locked stays locked until an administrator unlocks it. */
+    private const DEMO_LOCKOUT_SECONDS = 10 * 365 * 24 * 60 * 60;
 
     private array $importResult = [
         'success' => false,
@@ -115,6 +125,8 @@ class DemoDataService
             'schedules' => 0,
             'occurrences' => 0,
             'assignments' => 0,
+            'important_dates' => 0,
+            'users' => 0,
         ],
         'warnings' => [],
         'errors' => [],
@@ -125,6 +137,8 @@ class DemoDataService
 
     private array $familyMap = [];
     private array $personMap = [];
+    /** @var array<string, Family|Person> fixture external ID to the resolved record */
+    private array $congregationRecords = [];
     private array $groupMap = [];
     private array $groupNameToId = [];
     /** @var array<string,int> person email (lowercase) → person DB id */
@@ -153,7 +167,19 @@ class DemoDataService
             $this->importSystemConfig();
             $canada = $profile === DemoCanadaService::PROFILE ? new DemoCanadaService() : null;
             $canada?->configure();
-            SystemConfig::setValue('sInstallDataProfile', 'demo');
+            $dateFixtures = $this->loadJsonFile('important-dates.json');
+            $connection = Propel::getWriteConnection(GroupTableMap::DATABASE_NAME);
+            $connection->transaction(function () use ($reloadingDemo, $isFreshInstall, $dateFixtures, $connection): void {
+                if (!$reloadingDemo && !ConfigQuery::create()->filterByName(self::IMPORTANT_DATES_STATE)->lockForUpdate()->exists($connection)) {
+                    if ($isFreshInstall) {
+                        $keys = array_unique(array_column(array_merge($dateFixtures['families'] ?? [], $dateFixtures['people'] ?? []), 'type'));
+                        // Activate fixture presets once, even if the congregation import needs a retry.
+                        ImportantDateTypeQuery::create()->filterByKey($keys)->filterByActive(false)->update(['Active' => true], $connection);
+                    }
+                    SystemConfig::setValue(self::IMPORTANT_DATES_STATE, '[]', true);
+                }
+                SystemConfig::setValue('sInstallDataProfile', 'demo');
+            });
 
             VolunteerEventService::addOtherEventType();
 
@@ -161,11 +187,15 @@ class DemoDataService
             $emailMap = $this->importCongregation($today, $reloadingDemo, $isFreshInstall);
             $this->personEmailToId = $emailMap;
 
+            $this->importImportantDates($dateFixtures, $connection);
             $this->importGroups($emailMap, $today);
             $calendars = $this->importCalendars();
-            $connection = Propel::getWriteConnection(GroupTableMap::DATABASE_NAME);
             $connection->transaction(fn () => $this->importEvents($calendars, $connection));
             $this->importVolunteers($emailMap);
+            // Accounts with staff access are only added where every person is demo data.
+            if ($isFreshInstall) {
+                $this->importUsers($emailMap, $today);
+            }
             $this->importFinancial();
             if ($canada !== null && !$this->importResult['givingFailed']) {
                 try {
@@ -274,7 +304,7 @@ class DemoDataService
                 SystemConfig::setValue($toggle, '1');
             } catch (Exception $e) {
                 $this->addWarning("Failed to enable {$toggle}", ['error' => $e->getMessage()]);
-                $logger->warning("Failed to enable {$toggle}", ['error' => $e->getMessage()]);
+                $logger->warning('Failed to enable a demo feature', ['toggle' => $toggle, 'error' => $e->getMessage()]);
             }
         }
 
@@ -400,6 +430,9 @@ class DemoDataService
                     $this->backfillDemoExternalId($family, $famData['externalId'] ?? null);
                 }
                 $this->familyMap[$family->getId()] = $family;
+                if (!empty($famData['externalId'])) {
+                    $this->congregationRecords[$famData['externalId']] = $family;
+                }
                 $familySelfRegistered = !empty($famData['selfRegistered']);
                 $familyNeedsReview = $familySelfRegistered && ($famData['needsReview'] ?? true);
 
@@ -416,6 +449,9 @@ class DemoDataService
                         if ($existingPerson !== null) {
                             $this->backfillDemoExternalId($existingPerson, $m['externalId'] ?? null);
                             $this->personMap[$existingPerson->getId()] = $existingPerson;
+                            if (!empty($m['externalId'])) {
+                                $this->congregationRecords[$m['externalId']] = $existingPerson;
+                            }
                             continue;
                         }
                         $person = new Person();
@@ -466,6 +502,9 @@ class DemoDataService
                         $this->applyDemoGrade($person, $schoolYearStart);
                         $this->saveDemoPerson($person, $wantedEnvelope);
                         $this->personMap[$person->getId()] = $person;
+                        if (!empty($m['externalId'])) {
+                            $this->congregationRecords[$m['externalId']] = $person;
+                        }
                         $this->importResult['imported']['people']++;
 
                         $this->importDemoPortrait($person, self::personPortrait($m));
@@ -710,6 +749,9 @@ class DemoDataService
         });
     }
 
+    /**
+     * @param array<string, mixed> $famData
+     */
     private function importDemoFamily(array $famData, DateTimeImmutable $today, bool $firstFamily): Family
     {
         $family = new Family();
@@ -906,6 +948,9 @@ class DemoDataService
         }
     }
 
+    /**
+     * @param array<string, mixed> $m
+     */
     private function applyDemoPersonStatus(Person $person, array $m, DateTimeImmutable $today): void
     {
         if (($m['active'] ?? true) === false) {
@@ -1034,7 +1079,10 @@ class DemoDataService
         return $rosters;
     }
 
-    /** @param array<int, string> $members Person ID to role name. */
+    /**
+     * @param array<int, string> $members Person ID to role name.
+     * @param array<string, mixed> $data
+     */
     private function saveDemoGroup(array $data, array $members): void
     {
         $connection = Propel::getWriteConnection(GroupTableMap::DATABASE_NAME);
@@ -1169,7 +1217,7 @@ class DemoDataService
     private function addWarning(string $message, array $context = []): void
     {
         $this->importResult['warnings'][] = $message;
-        $this->logger->warning($message, $context);
+        $this->logger->warning('Demo import warning', ['message' => $message] + $context);
     }
 
     /**
@@ -1187,11 +1235,11 @@ class DemoDataService
             return [];
         }
 
-        $header = fgetcsv($handle) ?: [];
+        $header = fgetcsv($handle, escape: '\\') ?: [];
 
         $calendars = [];
         $shared = [];
-        while (($row = fgetcsv($handle)) !== false) {
+        while (($row = fgetcsv($handle, escape: '\\')) !== false) {
             if (count($row) !== count($header)) {
                 continue;
             }
@@ -1319,8 +1367,8 @@ class DemoDataService
                 }
 
                 $linkGroupNames  = array_values(array_unique(array_filter(
-                    array_map('trim', explode(';', $data['link_groups'] ?? '')),
-                    fn (string $s) => $s !== ''
+                    array_map(trim(...), explode(';', $data['link_groups'] ?? '')),
+                    fn (string $s): bool => $s !== ''
                 )));
                 $event = new Event();
                 $event->setType($typeId);
@@ -1331,7 +1379,7 @@ class DemoDataService
                 $event->setEnd($end->format('Y-m-d H:i:s'));
                 $event->setInActive(($data['inactive'] ?? 'false') === 'true' ? 1 : 0);
                 $event->setURL($data['external_url'] ?? '');
-                foreach (array_filter(array_map('trim', explode(';', $data['calendars'] ?? ''))) as $calendarKey) {
+                foreach (array_filter(array_map(trim(...), explode(';', $data['calendars'] ?? ''))) as $calendarKey) {
                     if (isset($calendars[$calendarKey])) {
                         $event->addCalendar($calendars[$calendarKey]);
                     } else {
@@ -1533,6 +1581,7 @@ class DemoDataService
     }
 
     /**
+     * @param array<string, mixed> $data
      * @return int[] the ids of the occurrences its schedules generated
      */
     private function importMinistry(
@@ -1602,6 +1651,7 @@ class DemoDataService
      *
      * @param array<string, VolunteerPosition> $positions the team's positions by name
      *
+     * @param array<string, mixed> $data
      * @return int[] the ids of its occurrences
      */
     private function importSchedule(
@@ -1821,6 +1871,158 @@ class DemoDataService
             ->update(['Status' => VolunteerNotification::STATUS_SKIPPED, 'LastError' => self::DEMO_NOTIFICATION_REASON]);
     }
 
+    /**
+     * Sign-in accounts for demo people from users.json, one per access type and
+     * account state. Each gets a random password and no welcome email. A person
+     * who already has an account, or a login name already in use, is skipped,
+     * so a reload neither duplicates nor changes accounts.
+     */
+    private function importUsers(array $emailMap, DateTimeImmutable $today): void
+    {
+        $data = $this->loadJsonFile('users.json');
+        if ($data === null) {
+            $this->addWarning('User account import skipped: users.json missing or invalid');
+
+            return;
+        }
+
+        $userService = new UserService();
+        $actor = AuthenticationManager::getCurrentUser();
+        foreach ($data['users'] ?? [] as $account) {
+            $email = strtolower($account['email']);
+            $personId = $emailMap[$email] ?? null;
+            if ($personId === null) {
+                $this->addWarning("Demo user '{$account['userName']}' skipped: {$email} is not in people.json");
+                continue;
+            }
+            if (UserQuery::create()->findPk($personId) !== null
+                || UserQuery::create()->filterByUserName($account['userName'])->exists()) {
+                continue;
+            }
+
+            try {
+                // One transaction, so a failed step leaves no half-configured account for a reload to skip.
+                Propel::getWriteConnection(GroupTableMap::DATABASE_NAME)->transaction(function () use ($userService, $actor, $personId, $account, $today): void {
+                    $con = Propel::getWriteConnection(GroupTableMap::DATABASE_NAME);
+                    $roleService = new UserRoleService();
+                    // Before anything is read in this transaction.
+                    $roleService->lockRoleSave($actor, null, $con);
+                    $user = $userService->createUser($personId, $account['userName'], false);
+                    $this->applyDemoUserState($user, $account, $today);
+                    $roleService->saveRoles($actor, $user, $account['roles'] ?? [], null, $con);
+                });
+                $this->importResult['imported']['users']++;
+            } catch (\Throwable $e) {
+                $this->addWarning("Demo user '{$account['userName']}' import failed: {$e->getMessage()}");
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $account
+     */
+    private function applyDemoUserState(User $user, array $account, DateTimeImmutable $today): void
+    {
+        $state = $account['state'] ?? 'normal';
+        if ($state !== 'neverSignedIn') {
+            $daysAgo = (int) ($account['lastSignInDaysAgo'] ?? 1);
+            $user->setLastLogin($today->modify("-{$daysAgo} days")->setTime(9, 30)->format('Y-m-d H:i:s'))
+                ->setLoginCount(20 + $daysAgo)
+                ->setNeedPasswordChange($state === 'mustChangePassword');
+        }
+        if ($state === 'twoFactorRequired') {
+            $user->setTwoFactorAuthRequired(true);
+        }
+        $user->save();
+
+        if ($state === 'locked') {
+            SignInThrottle::lockAccount($user, self::DEMO_LOCKOUT_SECONDS);
+        }
+    }
+
+    private function importImportantDates(?array $data, ConnectionInterface $con): void
+    {
+        $user = AuthenticationManager::getCurrentUser();
+        if ($data === null || $user === null) {
+            return;
+        }
+
+        $imported = $con->transaction(function () use ($data, $user, $con): int {
+            // A legacy demo has no receipt and may already contain staff corrections.
+            $receipt = ConfigQuery::create()->filterByName(self::IMPORTANT_DATES_STATE)->lockForUpdate()->select(['Value'])->findOne($con);
+            if ($receipt === null) {
+                return 0;
+            }
+
+            $processed = array_fill_keys(json_decode($receipt, true, flags: JSON_THROW_ON_ERROR), true);
+            $samples = [];
+            $typeKeys = [];
+            $familyIds = [];
+            $personIds = [(int) $user->getId()];
+            foreach (['families' => Family::class, 'people' => Person::class] as $group => $ownerClass) {
+                foreach ($data[$group] ?? [] as $entry) {
+                    $fixtureId = $entry['externalId'];
+                    $sampleKey = $fixtureId . ':' . $entry['type'];
+                    if (isset($processed[$sampleKey])) {
+                        continue;
+                    }
+                    $owner = $this->congregationRecords[$fixtureId] ?? null;
+                    if (!$owner instanceof $ownerClass) {
+                        $this->addWarning("Important date skipped: fixture '{$fixtureId}' was not resolved");
+                        continue;
+                    }
+                    $samples[$sampleKey] = [$owner, $entry];
+                    $typeKeys[$entry['type']] = true;
+                    if ($owner instanceof Family) {
+                        $familyIds[] = (int) $owner->getId();
+                    } else {
+                        $personIds[] = (int) $owner->getId();
+                    }
+                }
+            }
+
+            if ($samples === []) {
+                return 0;
+            }
+
+            sort($familyIds);
+            foreach (array_unique($familyIds) as $id) {
+                PersonDeletionService::lockFamily($id, $con);
+            }
+            PersonDeletionService::lockPeople($personIds, $con);
+
+            $service = new ImportantDateService();
+            $typesByKey = [];
+            $ids = ImportantDateTypeQuery::create()->filterByKey(array_keys($typeKeys))->select(['Id'])->find($con)->getData();
+            foreach (ImportantDateTypeQuery::create()->filterById($ids)->orderById()->lockForUpdate()->find($con) as $type) {
+                $typesByKey[$type->getKey()] = $type->getId();
+            }
+
+            $imported = 0;
+            foreach ($samples as $sampleKey => [$owner, $entry]) {
+                $entry['typeId'] = $typesByKey[$entry['type']] ?? null;
+                try {
+                    if ($owner instanceof Person) {
+                        $service->addPersonDate($owner, $entry, $user);
+                    } else {
+                        $service->addFamilyDate($owner, $entry, $user);
+                    }
+                    $imported++;
+                } catch (ImportantDateRefusedException $e) {
+                    $this->addWarning("Important date skipped for fixture '{$entry['externalId']}': {$e->getMessage()}");
+                }
+                // A refusal can reflect a staff decision. Revisit only unresolved owners.
+                $processed[$sampleKey] = true;
+            }
+
+            $receipt = json_encode(array_keys($processed), JSON_THROW_ON_ERROR);
+            ConfigQuery::create()->filterByName(self::IMPORTANT_DATES_STATE)->update(['Value' => $receipt], $con);
+
+            return $imported;
+        });
+        $this->importResult['imported']['important_dates'] = $imported;
+    }
+
     private function loadJsonFile(string $filename): ?array
     {
         $filepath = self::DATA_PATH . '/' . $filename;
@@ -2019,7 +2221,11 @@ class DemoDataService
         }
     }
 
-    /** A fixed month/day in prev or curr year, or a day offset from today. */
+    /**
+     * A fixed month/day in prev or curr year, or a day offset from today.
+     *
+     * @param array<string, mixed> $fr
+     */
     private function demoFundraiserDate(array $fr, string $offsetKey, int $prevYear, int $currYear, bool $entered = false): string
     {
         if (isset($fr[$offsetKey])) {
@@ -2063,6 +2269,9 @@ class DemoDataService
     }
 
 
+    /**
+     * @param array<int, mixed> $members
+     */
     private static function familyPortrait(Family $family, array $members): string
     {
         if (count($members) === 1) {
@@ -2083,6 +2292,9 @@ class DemoDataService
     }
 
 
+    /**
+     * @param array<string, mixed> $member
+     */
     private static function personPortrait(array $member): string
     {
         $birthYear = (int) ($member['birthYear'] ?? 0);
@@ -2124,7 +2336,7 @@ class DemoDataService
         }
         try {
             $destination = $photo->getStoragePath('jpg');
-        } catch (\RuntimeException $e) {
+        } catch (\RuntimeException) {
             $this->addWarning('Failed to import demo portrait', ['type' => $type, 'id' => $entity->getId(), 'asset' => $asset]);
 
             return;

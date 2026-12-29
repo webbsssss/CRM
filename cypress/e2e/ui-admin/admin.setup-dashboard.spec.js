@@ -77,7 +77,7 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
     });
 
     it("tells an admin with church data that it is here, without offering demo data", () => {
-        cy.freshAdminFormLogin();
+        cy.adminRequestLogin();
         cy.visit("/admin/setup");
         cy.get("#setupState").should("have.attr", "data-state", "data").and("contain.text", "Your church data is here");
         cy.get("#importDemoDataSetup").should("not.exist");
@@ -85,9 +85,27 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
         cy.get('#setupChoiceImport a[href$="/admin/import"]').should("be.visible");
     });
 
-    it("links the people and finance practice files from the import page", () => {
-        cy.freshAdminFormLogin();
+    it("helps an admin prepare migration files in order before starting an import", () => {
+        cy.adminRequestLogin();
         cy.visit("/admin/import");
+        cy.get('[aria-labelledby="importPlan"] ol a').then(($steps) => {
+            expect(Array.from($steps, (step) => step.hash)).to.deep.equal(["#importSpreadsheet", "#importRosters", "#importFinance"]);
+        });
+        cy.contains("Keep a separate copy of your attendance history. This screen cannot import it.").should("be.visible");
+        const guides = [
+            ["planning-center", "Start Export", "member list", "By Donation"],
+            ["breeze", "Manage Account", "Open the tag", "Contributions"],
+            ["churchtrac", "Export to CSV", "Group Reports", "Category Detail by Date"],
+            ["church-community-builder", "Export Individuals", "Export All Groups", "Transaction Detail"],
+        ];
+        for (const [source, people, roster, giving] of guides) {
+            cy.get("#import-source").select(source);
+            cy.get("#import-source-guide [data-source]:visible")
+                .should("have.length", 1)
+                .and("contain.text", people)
+                .and("contain.text", roster)
+                .and("contain.text", giving);
+        }
         ["people", "giving-detail", "pledges"].forEach((file) => {
             cy.get(`#importSources a[href$="/admin/demo/import-pack/${file}.csv"]`).should("be.visible");
             cy.request(absoluteUrl(`/admin/demo/import-pack/${file}.csv`)).its("status").should("eq", 200);
@@ -114,7 +132,7 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
     it("applies the browser language only to the current user, while the picker changes it explicitly", () => {
         cy.setSystemConfig(CHURCH, "");
         cy.setSystemConfig("sLanguage", "en_US");
-        cy.freshAdminFormLogin();
+        cy.adminRequestLogin();
         cy.visit("/admin/setup", {
             onBeforeLoad(win) {
                 win.localStorage.removeItem("churchcrm.setupLanguageDetected");
@@ -147,7 +165,7 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
     it("turns member sign-in on the first time a new install's email works", () => {
         cy.setSystemConfig(MEMBER_SIGN_IN, 0);
         cy.setSystemConfig(EMAIL, 0);
-        cy.freshAdminFormLogin();
+        cy.adminRequestLogin();
         cy.visit("/admin/email");
         cy.get("#bEnabledEmail").check();
         cy.get("#bEnabledEmail").closest("form").find("button[type=submit]").click();
@@ -170,6 +188,7 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
             .should("contain.text", "You're exploring demo data")
             .find(".js-start-fresh")
             .should("be.visible");
+        cy.get("#startChurchSetup").should("be.visible");
 
         cy.visit("/people/dashboard");
         cy.get("#notificationCenterMenuItem").should("be.visible");
@@ -194,8 +213,10 @@ describe("Admin of a new install signs in to the Setup Dashboard", () => {
         cy.setSystemConfig(PROFILE, "demo");
         cy.visit("/admin/setup");
         cy.get("#setupState").should("have.attr", "data-state", "demo");
+        cy.get("#startChurchSetup").should("be.visible");
         cy.get("#setupSteps .list-group-item a.disabled").should("not.exist");
         cy.get("#stepImportFields a").first().should("have.attr", "href").and("include", "/admin/people/custom-fields");
         cy.get("#guideGroupTypes a").should("be.visible");
+        cy.get("#guidePlugins a").should("have.attr", "href").and("include", "/plugins/management");
     });
 });

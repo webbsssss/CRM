@@ -64,7 +64,7 @@ function getMapFamilies(Request $request, Response $response, array $args): Resp
 
     if ($groupId !== null && $groupId === 0) {
         // Cart view — return persons currently in the people cart (session)
-        if (!empty($cartIds)) {
+        if ($cartIds !== []) {
             $persons = PersonQuery::create()
                 ->filterById($cartIds)
                 ->find();
@@ -179,7 +179,7 @@ function getMapNeighbors(Request $request, Response $response, array $args): Res
     $maxDistance  = isset($params['maxDistance']) ? (float)$params['maxDistance'] : 10.0;
     $classificationIds = [];
     if (!empty($params['classificationIds'])) {
-        $classificationIds = array_map('intval', explode(',', (string)$params['classificationIds']));
+        $classificationIds = array_map(intval(...), explode(',', (string)$params['classificationIds']));
     }
 
     /** @var \ChurchCRM\model\ChurchCRM\Family $selectedFamily */
@@ -230,7 +230,7 @@ function getMapNeighbors(Request $request, Response $response, array $args): Res
         $people = [];
         foreach ($family->getPeopleSorted() as $person) {
             $clsId = (int)$person->getClsId();
-            if (!empty($classificationIds) && !in_array($clsId, $classificationIds, true)) {
+            if ($classificationIds !== [] && !in_array($clsId, $classificationIds, true)) {
                 continue;
             }
             $people[] = [
@@ -240,7 +240,7 @@ function getMapNeighbors(Request $request, Response $response, array $args): Res
             ];
         }
 
-        if (empty($people)) {
+        if ($people === []) {
             continue;
         }
 
@@ -261,7 +261,7 @@ function getMapNeighbors(Request $request, Response $response, array $args): Res
     }
 
     // sort by numeric distance
-    usort($items, function ($a, $b) {
+    usort($items, function (array $a, array $b): int {
         return $a['distance'] <=> $b['distance'];
     });
 
@@ -317,6 +317,7 @@ function getMapNeighbors(Request $request, Response $response, array $args): Res
  *                     @OA\Property(property="reason",  type="string",  description="Machine code: 'incomplete_address' | 'no_result' | 'unavailable' | 'error'")
  *                 )
  *             ),
+ *             @OA\Property(property="addressSuggestions", type="integer", description="Pending address suggestions waiting for review"),
  *             @OA\Property(property="failuresTruncated", type="boolean", description="True when failed > 20 and some failures are omitted from the array")
  *         )
  *     ),

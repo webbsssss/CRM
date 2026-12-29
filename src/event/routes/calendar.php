@@ -4,6 +4,7 @@ use ChurchCRM\Authentication\AuthenticationManager;
 use ChurchCRM\dto\SystemConfig;
 use ChurchCRM\dto\SystemURLs;
 use ChurchCRM\model\ChurchCRM\CalendarQuery;
+use ChurchCRM\Service\CalendarTheme;
 use ChurchCRM\Utils\DateTimeUtils;
 use ChurchCRM\view\PageHeader;
 use ChurchCRM\Volunteer\Service\VolunteerCalendarService;
@@ -22,9 +23,12 @@ $app->get('/calendars', function (Request $request, Response $response) {
         ['label' => gettext('Print'), 'icon' => 'fa-print', 'id' => 'calendarPrintLink', 'url' => '/event/calendars/print', 'adminOnly' => false],
     ];
     if ($isAdmin) {
-        $headerButtons[] = ['label' => gettext('Calendar Settings'), 'icon' => 'fa-sliders', 'url' => '/admin/settings#publicCalendarSettings', 'adminOnly' => true];
+        $headerButtons[] = ['label' => gettext('Calendar Settings'), 'icon' => 'fa-sliders', 'url' => '/admin/settings#calendarSettings', 'adminOnly' => true];
         $headerButtons[] = ['label' => gettext('Holiday Settings'), 'icon' => 'fa-calendar-days', 'url' => '/plugins/management/holidays', 'adminOnly' => true];
     }
+
+    $userTheme = AuthenticationManager::getCurrentUser()->getSettingValue('ui.calendar.theme');
+    $calendarTheme = CalendarTheme::configured($userTheme);
 
     $calendarJSArgs = [
         'isModifiable'               => AuthenticationManager::getCurrentUser()->isAddEvent(),
@@ -32,8 +36,15 @@ $app->get('/calendars', function (Request $request, Response $response) {
         'countCalendarAccessTokens'  => CalendarQuery::create()->filterByAccessToken(null, Criteria::NOT_EQUAL)->count(),
         'bEnableExternalCalendarAPI' => SystemConfig::getBooleanValue('bEnableExternalCalendarAPI'),
         'sTimeZone'                  => SystemConfig::getValue('sTimeZone'),
-        'strictMonth'                => SystemConfig::getBooleanValue('bCalendarStrictMonth'),
-        'strictPrint'                => SystemConfig::getBooleanValue('bCalendarStrictPrint'),
+        'theme'                      => $calendarTheme['theme'],
+        'printView'                  => SystemConfig::getValue('sCalendarPrintView'),
+        'printStyle'                 => SystemConfig::getValue('sCalendarPrintStyle'),
+        'userCalendarSettings'       => [
+            'view' => AuthenticationManager::getCurrentUser()->getSettingValue('ui.calendar.view'),
+            'printView' => AuthenticationManager::getCurrentUser()->getSettingValue('ui.calendar.printView'),
+            'printStyle' => AuthenticationManager::getCurrentUser()->getSettingValue('ui.calendar.printStyle'),
+        ],
+        ...CalendarTheme::viewSettings(),
     ];
 
     return $renderer->render($response, 'calendar.php', [
@@ -44,6 +55,7 @@ $app->get('/calendars', function (Request $request, Response $response) {
             [gettext('Calendar')],
         ]),
         'sPageHeaderButtons'   => PageHeader::buttons($headerButtons),
+        'calendarTheme'        => $calendarTheme,
         'isAdmin'              => $isAdmin,
         'calendarJSArgs'       => $calendarJSArgs,
     ]);
@@ -62,11 +74,15 @@ $app->get('/calendars/print', function (Request $request, Response $response) {
     if (isset($query['calendars']) && is_string($query['calendars'])) {
         $calendars = array_values(preg_grep('/^(user|system)-\d+$/', explode(',', $query['calendars'])));
     }
+    $view = ($query['view'] ?? '') === 'list' ? 'list' : 'grid';
 
-    $monthUrl = static function (string $modifier) use ($month, $calendars): string {
-        $params = ['month' => $month->modify($modifier)->format('Y-m')];
+    $printUrl = static function (string $targetMonth, string $targetView) use ($calendars): string {
+        $params = ['month' => $targetMonth];
         if ($calendars !== null) {
             $params['calendars'] = implode(',', $calendars);
+        }
+        if ($targetView === 'list') {
+            $params['view'] = 'list';
         }
 
         return SystemURLs::getRootPath() . '/event/calendars/print?' . http_build_query($params);
@@ -74,13 +90,21 @@ $app->get('/calendars/print', function (Request $request, Response $response) {
 
     $renderer = new PhpRenderer(__DIR__ . '/../views/');
 
+    $calendarTheme = CalendarTheme::configured(AuthenticationManager::getCurrentUser()->getSettingValue('ui.calendar.theme'));
+
     return $renderer->render($response, 'calendar-print.php', [
         'sPageTitle'       => gettext('Calendar'),
-        'previousMonthUrl' => $monthUrl('-1 month'),
-        'nextMonthUrl'     => $monthUrl('+1 month'),
+        'calendarTheme'    => $calendarTheme,
+        'view'             => $view,
+        'gridViewUrl'      => $printUrl($month->format('Y-m'), 'grid'),
+        'listViewUrl'      => $printUrl($month->format('Y-m'), 'list'),
+        'previousMonthUrl' => $printUrl($month->modify('-1 month')->format('Y-m'), $view),
+        'nextMonthUrl'     => $printUrl($month->modify('+1 month')->format('Y-m'), $view),
         'printArgs'        => [
             'month'     => $month->format('Y-m'),
             'calendars' => $calendars,
+            'view'      => $view,
+            'theme'     => $calendarTheme['theme'],
             'timeZone'  => DateTimeUtils::getConfiguredTimezone()->getName(),
             'strict'    => SystemConfig::getBooleanValue('bCalendarStrictPrint'),
         ],
