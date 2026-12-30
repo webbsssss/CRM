@@ -8,8 +8,8 @@
   list covers the household), `rows` (date, givenBy, fund, method, amountText, refund,
   statementElsewhere: the statement holding a gift that no download here holds, notOnStatement:
   a gift flagged as a problem, on no statement and outside the totals), `funds` (name,
-  totalText), `totalText`, `householdStatement` and `isHousehold` (a household adult, who gets
-  master's household statement), `ownStatement`, `statementsBlocked` (no church name: no downloads),
+  totalText), `totalText`, `householdStatement` (eligible for the household statement) and `isHousehold`
+  (household-statement eligibility for the current member), `ownStatement`, `statementsBlocked` (no church name: no downloads),
   `givingHidden` (Login as Person without the tabs: no years, gifts or statements).
 #}
 
@@ -121,7 +121,7 @@
         {% elseif givingHidden %}
             <p class="portal-card-text" data-cy="giving-hidden">{{ gettext('Giving is hidden during Login as Person.') }}</p>
         {% elseif not showGifts %}
-            <p class="portal-card-text" data-cy="no-statement">{{ gettext('Contribution statements are issued to the adults of a household. Please contact the church office if you need one.') }}</p>
+            <p class="portal-card-text" data-cy="no-statement">{{ gettext('Contribution statements are issued to the head of household. Please contact the church office if you need one.') }}</p>
         {% endif %}
     </section>
 

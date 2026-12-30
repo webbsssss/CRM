@@ -189,6 +189,7 @@ function getPeopleDirectory(Request $request, Response $response): Response
         'bDirPersonalEmail' => 'personalEmail',
         'bDirPersonalWorkEmail' => 'personalWorkEmail',
         'bDirPhoto' => 'photo',
+        'bDirClassification' => 'classification',
     ];
 
     return (new PhpRenderer(__DIR__ . '/../views/'))->render($response, 'reports/directory.php', [
@@ -264,6 +265,7 @@ function postPeopleDirectory(Request $request, Response $response): Response
         'personalEmail' => $flag('bDirPersonalEmail'),
         'personalWorkEmail' => $flag('bDirPersonalWorkEmail'),
         'photo' => $flag('bDirPhoto'),
+        'classification' => $flag('bDirClassification'),
     ];
     $customFieldOrders = [];
     foreach (array_keys($post) as $name) {
@@ -415,7 +417,7 @@ function peopleReportQueryParams(array $report, array $values): array
     $params = [];
     foreach (array_keys($report['params']) as $key) {
         $value = $values[$key] ?? null;
-        if ($value === null || $value === [] || $value === false) {
+        if (in_array($value, [null, [], false], true)) {
             continue;
         }
         $params[$key] = $value;

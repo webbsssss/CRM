@@ -102,6 +102,11 @@ class User extends BaseUser
         return $this->can('communication.log.read');
     }
 
+    public function canManageGroupRoles(): bool
+    {
+        return $this->can('groups.roles.manage');
+    }
+
     public function isAddRecordsEnabled(): bool
     {
         return $this->can('people.create');
@@ -691,7 +696,7 @@ class User extends BaseUser
     public function getThemeMode(): string
     {
         $raw = $this->getSettingValue(UserSetting::UI_STYLE);
-        if ($raw === null || $raw === '' || $raw === 'auto') {
+        if (in_array($raw, [null, '', 'auto'], true)) {
             return 'auto';
         }
         if ($raw === 'dark') {
